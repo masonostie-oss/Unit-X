@@ -1,6 +1,6 @@
 #!/bin/sh
 # Refreshes Unit-X's pinned copy of ow-core from a checkout that holds an ow-core/ folder
-# (the Studio-X repo once ow-core moves there; Voxel-X until then):
+# (the Studio-X repo):
 #   tools/sync-ow-core.sh ../Studio-X
 # Then run `make test`: Ironfall's check number must not change.
 set -eu
