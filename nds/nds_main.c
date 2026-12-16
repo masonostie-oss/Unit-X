@@ -3,6 +3,7 @@
    30 Hz sim locked to vblank (60/2). World coords are 64 m; GX v16 is 4.12 (+-8), so draw at 1/8 scale. */
 #include <nds.h>
 #include <stdio.h>
+#include "plat/ow_nds.h"
 #include "ow_game.h"
 static ow_game g;
 #define S(v) ((v16)((v)>>3))
@@ -16,6 +17,7 @@ static void quad(ow_v3 a,ow_v3 b,int ax,uint8_t flag){
     glEnd();
 }
 int main(void){
+    ow_nds_boot();                 /* shared with Voxel X: error screen, full DSi speed, vblank clock */
     videoSetMode(MODE_0_3D); glInit(); glEnable(GL_ANTIALIAS); glClearColor(3,4,6,31); glClearPolyID(63); glClearDepth(0x7FFF);
     glViewport(0,0,255,191); consoleDemoInit();
     ow_init_gauntlet(&g); touchPosition t0,t1; int touching=0;

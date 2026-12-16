@@ -12,12 +12,12 @@ LDFLAGS  := $(ARCH) -L$(BLOCKSDS)/libs/libnds/lib -Wl,--gc-sections \
             -Wl,--start-group -lnds9 -lc -Wl,--end-group \
             -specs=$(BLOCKSDS)/sys/crts/ds_arm9.specs
 
-SRC      := core/ow_game.c ow-core/ow_fx.c ow-core/ow_crc.c nds/nds_main.c
+SRC      := core/ow_game.c ow-core/ow_fx.c ow-core/ow_crc.c ow-core/plat/ow_nds.c nds/nds_main.c
 OBJ      := $(patsubst %.c,build/ds/%.o,$(SRC))
 
 all: build/Ironfall.nds
 
-build/ds/%.o: %.c core/ow_game.h core/if_math.h $(wildcard ow-core/*.h)
+build/ds/%.o: %.c core/ow_game.h core/if_math.h $(wildcard ow-core/*.h) $(wildcard ow-core/plat/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

@@ -7,4 +7,4 @@ pc/       Windows front end (Win32 + OpenGL): `make windows` (MinGW) builds buil
 nds/      DS/DSi front end (libnds): `make -f Makefile.ds` (BlocksDS) builds build/Ironfall.nds
 
 GitHub builds all three on every push (Actions tab, "build"); the .exe and .nds are attached to each run as artifacts.
-Same toolchains as Voxel X, so the PC and DSi layers can later move into ow-core and be shared.
+The window, input and timing (PC) and start-up and clock (DS) come from ow-core/plat/, shared with Voxel X.

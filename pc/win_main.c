@@ -1,48 +1,21 @@
-/* win_main.c - Ironfall Windows front end (Win32 + OpenGL 1.1, same toolchain as Voxel X: make windows).
-   Fixed 30 Hz sim. Wireframe debug view, like the old SDL2 one.
+/* win_main.c - Ironfall Windows front end (make windows). The window, input and timing come from
+   ow-core's Windows layer (ow-core/plat/ow_win.c), shared with Voxel X; this file maps keys and draws
+   with OpenGL 1.1. Fixed 30 Hz sim. Wireframe debug view, like the old SDL2 one.
    WASD move, mouse look, Space jump, Ctrl/Shift crouch+slide, left mouse fire, R reset, Esc quit.
    Finishing a run saves the best ghost to best.owg next to the exe; it replays as an orange ring.
    Floats here are for drawing only; the simulation in core/ stays integer. */
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include "plat/ow_win.h"
 #include <GL/gl.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "ow_game.h"
 
-static int W = 1280, H = 720;
-static int running = 1, focused = 0;
-static long mdx, mdy;                 /* raw mouse motion since last tick */
+static OwWin win;
+#define W win.w
+#define H win.h
 
-static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
-{
-    switch (msg) {
-    case WM_CLOSE: running = 0; return 0;
-    case WM_SIZE: W = LOWORD(lp) ? LOWORD(lp) : 1; H = HIWORD(lp) ? HIWORD(lp) : 1; return 0;
-    case WM_KEYDOWN: if (wp == VK_ESCAPE) running = 0; return 0;
-    case WM_ACTIVATE:
-        focused = LOWORD(wp) != WA_INACTIVE;
-        if (focused) {
-            RECT r; GetClientRect(h, &r); MapWindowPoints(h, NULL, (POINT *)&r, 2); ClipCursor(&r);
-            while (ShowCursor(FALSE) >= 0) {}
-        } else {
-            ClipCursor(NULL); while (ShowCursor(TRUE) < 0) {}
-        }
-        return 0;
-    case WM_INPUT: {
-        RAWINPUT ri; UINT sz = sizeof ri;
-        if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
-            ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) && focused) {
-            mdx += ri.data.mouse.lLastX; mdy += ri.data.mouse.lLastY;
-        }
-        break;
-    }
-    }
-    return DefWindowProcA(h, msg, wp, lp);
-}
-
-static int down(int vk) { return focused && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+static int down(int vk) { return win.focused && win.held[vk]; }
 static float M(fx32 v) { return v / 4096.0f; }
 
 static void box(const ow_solid *s)
@@ -101,25 +74,11 @@ static void hud(const ow_game *g)
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
+    char dir[256];
     (void)prev; (void)cmd;
-    WNDCLASSA wc; memset(&wc, 0, sizeof wc);
-    wc.style = CS_OWNDC; wc.lpfnWndProc = wndproc; wc.hInstance = inst;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.lpszClassName = "IronfallWindow";
-    RegisterClassA(&wc);
-    RECT wr = { 0, 0, W, H }; AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND hw = CreateWindowA("IronfallWindow", "Ironfall - Gauntlet", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                            CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top, NULL, NULL, inst, NULL);
-    if (!hw) return 1;
-    HDC dc = GetDC(hw);
-    PIXELFORMATDESCRIPTOR pfd; memset(&pfd, 0, sizeof pfd);
-    pfd.nSize = sizeof pfd; pfd.nVersion = 1;
-    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
-    pfd.iPixelType = PFD_TYPE_RGBA; pfd.cColorBits = 32; pfd.cDepthBits = 24;
-    SetPixelFormat(dc, ChoosePixelFormat(dc, &pfd), &pfd);
-    HGLRC rc = wglCreateContext(dc); wglMakeCurrent(dc, rc);
-    { typedef BOOL (WINAPI *SwapFn)(int); SwapFn sw = (SwapFn)(void (*)(void))wglGetProcAddress("wglSwapIntervalEXT"); if (sw) sw(1); }
-    RAWINPUTDEVICE rid = { 0x01, 0x02, 0, hw }; RegisterRawInputDevices(&rid, 1, sizeof rid);
-    ShowWindow(hw, show);
+    ow_win_exe_dir(dir, sizeof dir);                        /* best.owg sits next to the exe */
+    if (!ow_win_open(&win, inst, "Ironfall", 1280, 720, 0)) { ow_win_alert(&win, "Could not start OpenGL."); return 1; }
+    ow_win_show(&win, show);
 
     static ow_game g, ghost_g;
     static uint8_t rec[OW_MAX_TICKS * 8], best[OW_MAX_TICKS * 8];
@@ -128,19 +87,19 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     { FILE *f = fopen("best.owg", "rb"); if (f) { best_len = (uint32_t)fread(best, 1, sizeof best, f); fclose(f); have_best = best_len >= 8; } }
     ow_init_gauntlet(&g); ow_init_gauntlet(&ghost_g); ow_ghost_begin(&gh, rec, sizeof rec); ow_ghost_read_begin(&rd, best, best_len);
 
-    LARGE_INTEGER freq, last, now; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
-    long long acc = 0, step = freq.QuadPart / OW_TICK_HZ; unsigned frame = 0;
-    while (running) {
-        MSG msg;
-        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
-        QueryPerformanceCounter(&now); acc += now.QuadPart - last.QuadPart; last = now;
-        if (acc > step * 8) acc = step * 8;                /* after a stall, don't run a burst of catch-up ticks */
-        while (acc >= step) {
-            acc -= step;
+    long acc = 0, mdx = 0, mdy = 0; unsigned frame = 0;   /* acc counts ms x 30, so 1000 = one tick */
+    while (ow_win_pump(&win) && !win.pressed[VK_ESCAPE]) {
+        int ms = ow_win_elapsed(&win, 1), dx, dy;
+        if (!ms) continue;
+        ow_win_look(&win, 1, &dx, &dy); mdx += dx; mdy += dy;
+        acc += (long)ms * OW_TICK_HZ;
+        if (acc > 8000) acc = 8000;                           /* after a stall, don't run a burst of catch-up ticks */
+        while (acc >= 1000) {
+            acc -= 1000;
             ow_input in; memset(&in, 0, sizeof in);
             in.mx = (int8_t)((down('D') - down('A')) * 100); in.my = (int8_t)((down('W') - down('S')) * 100);
             in.dyaw = (int16_t)(mdx * 20); in.dpitch = (int16_t)(-mdy * 20); mdx = mdy = 0;
-            in.buttons = (down(VK_SPACE) ? OW_B_JUMP : 0) | ((down(VK_LCONTROL) || down(VK_LSHIFT)) ? OW_B_CROUCH : 0) |
+            in.buttons = (down(VK_SPACE) ? OW_B_JUMP : 0) | ((down(VK_CONTROL) || down(VK_SHIFT)) ? OW_B_CROUCH : 0) |
                          (down(VK_LBUTTON) ? OW_B_FIRE : 0) | (down('R') ? OW_B_RESET : 0);
             if (in.buttons & OW_B_RESET) {
                 ow_init_gauntlet(&g); ow_init_gauntlet(&ghost_g); ow_ghost_begin(&gh, rec, sizeof rec);
@@ -157,6 +116,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             }
             { ow_input gi; if (have_best && !ghost_g.done && ow_ghost_read(&rd, &gi)) ow_step(&ghost_g, &gi); }
         }
+        ow_win_end_frame(&win);
         glClearColor(18 / 255.0f, 22 / 255.0f, 30 / 255.0f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
         camera(&g);
@@ -166,15 +126,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         if (have_best) { glColor3ub(255, 140, 0); ring(M(ghost_g.p.pos.x), M(ghost_g.p.pos.y) + 1.0f, M(ghost_g.p.pos.z), 0.3f); }
         glDisable(GL_DEPTH_TEST);
         hud(&g);
-        SwapBuffers(dc);
+        ow_win_swap(&win);
         if ((frame++ % 6) == 0) {
             char t[96]; uint32_t tk = g.done ? g.finish_tick : g.tick;
             snprintf(t, sizeof t, "Ironfall Gauntlet  %u.%02us  %.1f m/s  %s", (unsigned)(tk / OW_TICK_HZ),
                      (unsigned)(tk % OW_TICK_HZ * 100 / OW_TICK_HZ), ow_speed(&g) / 4096.0, g.done ? "CLEAR (R to retry)" : "");
-            SetWindowTextA(hw, t);
+            SetWindowTextA(win.hwnd, t);
         }
     }
-    ClipCursor(NULL);
-    wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); ReleaseDC(hw, dc);
+    { int a, b; ow_win_look(&win, 0, &a, &b); }
     return 0;
 }

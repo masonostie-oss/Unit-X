@@ -23,9 +23,9 @@ float-guard:
 
 windows: build/Ironfall.exe
 
-build/Ironfall.exe: $(CORE) $(COREH) pc/win_main.c
+build/Ironfall.exe: $(CORE) $(COREH) pc/win_main.c ow-core/plat/ow_win.c
 	@mkdir -p build
-	$(WINCC) $(CFLAGS) -mwindows -static -s $(CORE) pc/win_main.c -o $@ -lopengl32 -lgdi32 -luser32 -lm
+	$(WINCC) $(CFLAGS) -mwindows -static -s $(CORE) ow-core/plat/ow_win.c pc/win_main.c -o $@ -lopengl32 -lgdi32 -luser32 -lshell32 -lm
 
 clean:
 	rm -rf build ow-core/build
