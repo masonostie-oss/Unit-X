@@ -25,6 +25,10 @@ int main(void){
     while(ow_ghost_read(&rd,&in)){ ow_step(&b,&in); if(ow_state_crc(&b)!=crcs[t]){ printf("DIVERGE at tick %u\n",t); fails++; break; } t++; }
     printf("replay ticks=%u/%u ghost=%u bytes (raw %u) final crc=%08x\n",t,gh.ticks,gh.len,gh.ticks*7,ow_state_crc(&b));
     if(t!=gh.ticks) fails++;
+    /* check number: the 3000-tick run must end in exactly this state on every machine.
+       It changes only when the simulation is meant to change (then update it here and in CI). */
+    printf("check number: %08x\n",ow_state_crc(&b));
+    if(ow_state_crc(&b)!=0xc98e505eu){ printf("check number changed (expected c98e505e)\n"); fails++; }
     printf("wallrun=%d slide=%d airborne=%d maxspeed=%.2f m/s\n",saw_wall,saw_slide,saw_air,maxsp/4096.0);
     if(!saw_wall||!saw_slide||!saw_air) fails++;
     /* 2. carbine hit: spawn, look straight down +z, dummy at (0,1.2,-12) */

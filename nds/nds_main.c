@@ -1,11 +1,11 @@
-/* nds_main.c - DS/DSi frontend (devkitARM + libnds). Untested on hardware/emulator yet.
+/* nds_main.c - DS/DSi frontend (BlocksDS + libnds: make -f Makefile.ds). Untested on hardware/emulator yet.
    D-pad move, R jump, B crouch/slide, L fire, X reset, touch-drag on bottom screen = look (aim).
    30 Hz sim locked to vblank (60/2). World coords are 64 m; GX v16 is 4.12 (+-8), so draw at 1/8 scale. */
 #include <nds.h>
-#include "../core/ow_game.h"
+#include <stdio.h>
+#include "ow_game.h"
 static ow_game g;
-#define S(v) ((v32)((v)>>3))
-typedef int16_t v32;
+#define S(v) ((v16)((v)>>3))
 static void quad(ow_v3 a,ow_v3 b,int ax,uint8_t flag){
     (void)ax; if(flag) glColor3b(255,150,0); else glColor3b(120,130,140);
     glBegin(GL_QUADS);
@@ -35,6 +35,6 @@ int main(void){
         glColor3b(0,230,255);
         for(int i=0;i<g.n_targets;i++) if(g.targets[i].alive){ ow_v3 c=g.targets[i].pos; ow_v3 a={c.x-2867,c.y-2867,c.z-2867}, b={c.x+2867,c.y+2867,c.z+2867}; quad(a,b,0,0); }
         glFlush(0); swiWaitForVBlank();
-        iprintf("\x1b[0;0H%2lu.%02lus  %2d m/s ",g.tick/30,(g.tick%30)*100/30,(int)(ow_speed(&g)>>12));
+        printf("\x1b[0;0H%2u.%02us  %2d m/s ",(unsigned)(g.tick/30),(unsigned)((g.tick%30)*100/30),(int)(ow_speed(&g)>>12));
     }
 }

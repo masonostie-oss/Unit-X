@@ -1,7 +1,7 @@
 /* ow_game.h - Ironfall Phase 1 simulation core (C99, no floats, no libc I/O) */
 #ifndef OW_GAME_H
 #define OW_GAME_H
-#include "ow_fx.h"
+#include "if_math.h"
 
 #define OW_TICK_HZ 30
 #define OW_MAX_SOLIDS 32
@@ -51,5 +51,4 @@ void   ow_ghost_end(ow_ghost *gh);
 typedef struct { const uint8_t *buf; uint32_t len, pos; uint8_t left; ow_input cur; } ow_ghost_reader;
 void   ow_ghost_read_begin(ow_ghost_reader *r, const uint8_t *buf, uint32_t len);
 int    ow_ghost_read(ow_ghost_reader *r, ow_input *out);
-uint32_t ow_crc32(const void *data, uint32_t n);
 #endif

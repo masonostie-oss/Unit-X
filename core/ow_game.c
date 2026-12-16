@@ -1,5 +1,6 @@
 /* ow_game.c - Ironfall Phase 1: pilot movement, carbine hitscan, Gauntlet room, ghosts */
 #include "ow_game.h"
+#include "ow_crc.h"
 
 /* ---- tunables (m, m/s, m/s^2 as fx32) ---- */
 #define RUN        FX(7)
@@ -229,19 +230,14 @@ void ow_step(ow_game *g, const ow_input *in){
     { int i, left=0; for(i=0;i<g->n_targets;i++) left+=g->targets[i].alive; if(!left){ g->done=1; g->finish_tick=g->tick; } }
 }
 
-/* ---- CRC32 / state hash ---- */
-uint32_t ow_crc32(const void *data, uint32_t n){
-    const uint8_t *d=(const uint8_t*)data; uint32_t c=0xFFFFFFFFu, i; int k;
-    for(i=0;i<n;i++){ c^=d[i]; for(k=0;k<8;k++) c=(c>>1)^(0xEDB88320u&(0u-(c&1u))); }
-    return ~c;
-}
+/* ---- state hash (CRC-32 from ow-core) ---- */
 uint32_t ow_state_crc(const ow_game *g){
     int32_t v[16]; const ow_pilot *p=&g->p; int i; uint32_t c;
     v[0]=p->pos.x;v[1]=p->pos.y;v[2]=p->pos.z;v[3]=p->vel.x;v[4]=p->vel.y;v[5]=p->vel.z;
     v[6]=p->yaw;v[7]=p->pitch;v[8]=p->on_ground|(p->sliding<<1)|(p->double_used<<2)|(p->wallrun_ticks<<8);
     v[9]=(int32_t)g->tick; v[10]=0; for(i=0;i<g->n_targets;i++) v[10]|=g->targets[i].alive<<i;
     v[11]=p->roll; v[12]=p->fire_cd; v[13]=g->done; v[14]=0; v[15]=0;
-    c=ow_crc32(v,sizeof v); return c;
+    c=ow_crc32(0,v,sizeof v); return c;
 }
 
 /* ---- ghost RLE: [count:u8][mx][my][dyaw lo,hi][dpitch lo,hi][buttons] = 8 bytes per run ---- */

@@ -1,0 +1,30 @@
+# Nintendo DS / DSi build of Ironfall.  Needs BlocksDS (same setup as Voxel X):  make -f Makefile.ds
+BLOCKSDS ?= /opt/wonderful/thirdparty/blocksds/core
+PREFIX   ?= arm-none-eabi-
+CC       := $(PREFIX)gcc
+NDSTOOL  := $(BLOCKSDS)/tools/ndstool/ndstool
+ARM7ELF  ?= $(BLOCKSDS)/sys/arm7/main_core/arm7_minimal.elf
+
+ARCH     := -mthumb -mcpu=arm946e-s+nofp
+CFLAGS   := $(ARCH) -O2 -std=gnu11 -Wall -Wextra -ffunction-sections -fdata-sections \
+            -D__NDS__ -DARM9 -Iow-core -Icore -I$(BLOCKSDS)/libs/libnds/include
+LDFLAGS  := $(ARCH) -L$(BLOCKSDS)/libs/libnds/lib -Wl,--gc-sections \
+            -Wl,--start-group -lnds9 -lc -Wl,--end-group \
+            -specs=$(BLOCKSDS)/sys/crts/ds_arm9.specs
+
+SRC      := core/ow_game.c ow-core/ow_fx.c ow-core/ow_crc.c nds/nds_main.c
+OBJ      := $(patsubst %.c,build/ds/%.o,$(SRC))
+
+all: build/Ironfall.nds
+
+build/ds/%.o: %.c core/ow_game.h core/if_math.h $(wildcard ow-core/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+build/ds/Ironfall.elf: $(OBJ)
+	$(CC) $(OBJ) $(LDFLAGS) -o $@
+
+build/Ironfall.nds: build/ds/Ironfall.elf
+	$(NDSTOOL) -c $@ -7 $(ARM7ELF) -9 $<
+
+.PHONY: all
