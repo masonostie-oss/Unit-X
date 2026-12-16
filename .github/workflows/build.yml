@@ -16,7 +16,8 @@ jobs:
         run: make test 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
         shell: bash
       - name: check number
-        run: grep -q "check number: c98e505e" tests.log
+        run: |
+          grep -q "check number: c98e505e" tests.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: log-tests, path: tests.log}
