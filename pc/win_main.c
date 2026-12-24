@@ -9,6 +9,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "ow_tick.h"
 #include "ow_game.h"
 
 static OwWin win;
@@ -87,15 +88,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     { FILE *f = fopen("best.owg", "rb"); if (f) { best_len = (uint32_t)fread(best, 1, sizeof best, f); fclose(f); have_best = best_len >= 8; } }
     ow_init_gauntlet(&g); ow_init_gauntlet(&ghost_g); ow_ghost_begin(&gh, rec, sizeof rec); ow_ghost_read_begin(&rd, best, best_len);
 
-    long acc = 0, mdx = 0, mdy = 0; unsigned frame = 0;   /* acc counts ms x 30, so 1000 = one tick */
+    long mdx = 0, mdy = 0; unsigned frame = 0;
+    OwTick clock; ow_tick_init(&clock, 1000, 8000);        /* counts ms x 30, so 1000 = one tick; at most 8 after a stall */
     while (ow_win_pump(&win) && !win.pressed[VK_ESCAPE]) {
         int ms = ow_win_elapsed(&win, 1), dx, dy;
         if (!ms) continue;
         ow_win_look(&win, 1, &dx, &dy); mdx += dx; mdy += dy;
-        acc += (long)ms * OW_TICK_HZ;
-        if (acc > 8000) acc = 8000;                           /* after a stall, don't run a burst of catch-up ticks */
-        while (acc >= 1000) {
-            acc -= 1000;
+        ow_tick_add(&clock, (ms > 1000 ? 1000 : ms) * OW_TICK_HZ);
+        while (ow_tick_due(&clock)) {
             ow_input in; memset(&in, 0, sizeof in);
             in.mx = (int8_t)((down('D') - down('A')) * 100); in.my = (int8_t)((down('W') - down('S')) * 100);
             in.dyaw = (int16_t)(mdx * 20); in.dpitch = (int16_t)(-mdy * 20); mdx = mdy = 0;

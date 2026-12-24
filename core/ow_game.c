@@ -26,12 +26,6 @@
 #define CARBINE_CD 4
 #define STEP(v)    ((v)/OW_TICK_HZ)
 
-uint32_t fx_isqrt64(uint64_t v){
-    uint64_t r=0, b=(uint64_t)1<<62;
-    while(b>v) b>>=2;
-    while(b){ if(v>=r+b){ v-=r+b; r=(r>>1)+b; } else r>>=1; b>>=2; }
-    return (uint32_t)r;
-}
 static fx32 v2len(fx32 x, fx32 z){ return (fx32)fx_isqrt64((uint64_t)((int64_t)x*x+(int64_t)z*z)); }
 
 static ow_v3 V(fx32 x,fx32 y,fx32 z){ ow_v3 v={x,y,z}; return v; }
