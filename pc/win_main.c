@@ -2,7 +2,8 @@
    ow-core's Windows layer (ow-core/plat/ow_win.c), shared with Voxel X; this file maps keys and draws
    with OpenGL 1.1. Fixed 30 Hz sim. Wireframe debug view, like the old SDL2 one.
    WASD move, mouse look, Space jump, Ctrl/Shift crouch+slide, left mouse fire, R reset, Esc quit.
-   Finishing a run saves the best ghost to best.owg next to the exe; it replays as an orange ring.
+   Finishing a run saves the best ghost to best.orp next to the exe; it replays as an orange ring.
+   A best.owg from an older build is read once, if it still clears the room.
    Floats here are for drawing only; the simulation in core/ stays integer. */
 #include "plat/ow_win.h"
 #include <GL/gl.h>
@@ -10,7 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ow_tick.h"
-#include "ow_game.h"
+#include "if_best.h"
 
 static OwWin win;
 #define W win.w
@@ -77,16 +78,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     char dir[256];
     (void)prev; (void)cmd;
-    ow_win_exe_dir(dir, sizeof dir);                        /* best.owg sits next to the exe */
+    ow_win_exe_dir(dir, sizeof dir);                        /* best.orp sits next to the exe */
     if (!ow_win_open(&win, inst, "Ironfall", 1280, 720, 0)) { ow_win_alert(&win, "Could not start OpenGL."); return 1; }
     ow_win_show(&win, show);
 
     static ow_game g, ghost_g;
-    static uint8_t rec[OW_MAX_TICKS * 8], best[OW_MAX_TICKS * 8];
-    uint32_t best_len = 0, best_ticks = 0; int have_best = 0, saved = 0;
+    static uint8_t rec[OW_MAX_TICKS * 8]; static IfBest best;
+    int saved = 0;
     ow_ghost gh; ow_ghost_reader rd;
-    { FILE *f = fopen("best.owg", "rb"); if (f) { best_len = (uint32_t)fread(best, 1, sizeof best, f); fclose(f); have_best = best_len >= 8; } }
-    ow_init_gauntlet(&g); ow_init_gauntlet(&ghost_g); ow_ghost_begin(&gh, rec, sizeof rec); ow_ghost_read_begin(&rd, best, best_len);
+    if_best_load(&best, "best.orp", "best.owg");
+    ow_init_gauntlet(&g); ow_init_gauntlet(&ghost_g); ow_ghost_begin(&gh, rec, sizeof rec); ow_ghost_read_begin(&rd, best.data, best.len);
 
     long mdx = 0, mdy = 0; unsigned frame = 0;
     OwTick clock; ow_tick_init(&clock, 1000, 8000);        /* counts ms x 30, so 1000 = one tick; at most 8 after a stall */
@@ -103,18 +104,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                          (down(VK_LBUTTON) ? OW_B_FIRE : 0) | (down('R') ? OW_B_RESET : 0);
             if (in.buttons & OW_B_RESET) {
                 ow_init_gauntlet(&g); ow_init_gauntlet(&ghost_g); ow_ghost_begin(&gh, rec, sizeof rec);
-                ow_ghost_read_begin(&rd, best, best_len); saved = 0; continue;
+                ow_ghost_read_begin(&rd, best.data, best.len); saved = 0; continue;
             }
             if (!g.done) { ow_ghost_push(&gh, &in); ow_step(&g, &in); }
             else if (!saved) {
                 ow_ghost_end(&gh);
-                if (!have_best || g.finish_tick < best_ticks) {
-                    FILE *f = fopen("best.owg", "wb"); if (f) { fwrite(rec, 1, gh.len, f); fclose(f); }
-                    memcpy(best, rec, gh.len); best_len = gh.len; best_ticks = g.finish_tick; have_best = 1;
+                if ((!best.ticks || g.finish_tick < best.ticks) && if_best_set(&best, rec, gh.len)) {
+                    if_best_save(&best, "best.orp");
+                    ow_ghost_read_begin(&rd, best.data, 0);   /* the old ghost stops here; R races the new one */
                 }
                 saved = 1;
             }
-            { ow_input gi; if (have_best && !ghost_g.done && ow_ghost_read(&rd, &gi)) ow_step(&ghost_g, &gi); }
+            { ow_input gi; if (!ghost_g.done && ow_ghost_read(&rd, &gi)) ow_step(&ghost_g, &gi); }
         }
         ow_win_end_frame(&win);
         glClearColor(18 / 255.0f, 22 / 255.0f, 30 / 255.0f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -123,7 +124,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         { int i; for (i = 0; i < g.n_solids; i++) box(&g.solids[i]);
           glColor3ub(0, 230, 255);
           for (i = 0; i < g.n_targets; i++) if (g.targets[i].alive) ring(M(g.targets[i].pos.x), M(g.targets[i].pos.y), M(g.targets[i].pos.z), 0.7f); }
-        if (have_best) { glColor3ub(255, 140, 0); ring(M(ghost_g.p.pos.x), M(ghost_g.p.pos.y) + 1.0f, M(ghost_g.p.pos.z), 0.3f); }
+        if (best.ticks) { glColor3ub(255, 140, 0); ring(M(ghost_g.p.pos.x), M(ghost_g.p.pos.y) + 1.0f, M(ghost_g.p.pos.z), 0.3f); }
         glDisable(GL_DEPTH_TEST);
         hud(&g);
         ow_win_swap(&win);

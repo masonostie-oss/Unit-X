@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
-#include "../core/ow_game.h"
+#include <math.h>
+#include "../core/if_best.h"
 static uint32_t rs=12345; static uint32_t rnd(void){ rs=rs*1664525u+1013904223u; return rs>>8; }
 static ow_input gen(uint32_t t){
     ow_input in; memset(&in,0,sizeof in);
@@ -44,6 +45,58 @@ static int test_wallrun(void){
     if(full<10||late<5) fails++;                /* the sweep has to cover both */
     return fails;
 }
+/* a run that clears the room: waits `wait` ticks, then shoots the targets from the spawn point in order */
+static uint32_t clear_run(uint8_t *buf, uint32_t cap, int wait){
+    ow_game g; ow_ghost gh; ow_input in; int t, i;
+    ow_init_gauntlet(&g); ow_ghost_begin(&gh,buf,cap); memset(&in,0,sizeof in);
+    for(t=0;t<wait;t++){ ow_ghost_push(&gh,&in); ow_step(&g,&in); }
+    for(i=0;i<g.n_targets;i++){
+        double x=g.targets[i].pos.x-g.p.pos.x, y=g.targets[i].pos.y-g.p.pos.y-FX(1.6), z=g.targets[i].pos.z-g.p.pos.z, k=65536/6.283185307;
+        int yaw=(int)(atan2(x,z)*k), pitch=(int)(atan2(y,sqrt(x*x+z*z))*k), n;
+        for(n=0;n<49;n++){                      /* the far ones need a nudge: long shots are a little off (STATUS 5) */
+            ow_game try=g; memset(&in,0,sizeof in); in.buttons=OW_B_FIRE;
+            in.dyaw=(int16_t)(yaw+(n%7-3)*48-(int16_t)g.p.yaw); in.dpitch=(int16_t)(pitch+(n/7-3)*48-(int16_t)g.p.pitch);
+            ow_step(&try,&in); if(!try.targets[i].alive) break;
+        }
+        ow_ghost_push(&gh,&in); ow_step(&g,&in);
+        memset(&in,0,sizeof in);
+        for(t=0;t<4&&!g.done;t++){ ow_ghost_push(&gh,&in); ow_step(&g,&in); }
+    }
+    ow_ghost_end(&gh); return g.done?gh.len:0;
+}
+static long slurp(const char *path, uint8_t *b, long cap){ FILE *f=fopen(path,"rb"); long n; if(!f) return -1; n=(long)fread(b,1,(size_t)cap,f); fclose(f); return n; }
+static void spit(const char *path, const uint8_t *b, long n){ FILE *f=fopen(path,"wb"); if(f){ fwrite(b,1,(size_t)n,f); fclose(f); } }
+#define OK(c) do{ if(!(c)){ printf("best run: line %d: %s\n",__LINE__,#c); fails++; } }while(0)
+static int test_best(void){
+    static const char *N="build/test-best.orp", *T="build/test-best.orp.tmp", *O="build/test-best.owg";
+    static uint8_t run[4096], bad[4096], file[OW_MAX_TICKS*8], again[OW_MAX_TICKS*8]; static IfBest a,b;
+    uint32_t len=clear_run(run,sizeof run,300), ticks=ow_ghost_time(run,len,0), i; long n; int fails=0;
+    remove(N); remove(T); remove(O);
+    if(!ticks){ printf("best run: the scripted run no longer clears the room\n"); return 1; }
+    OK(!if_best_load(&b,N,O) && !b.ticks);                          /* no files */
+    /* an old best.owg that still clears the room is carried over once, and left as it was */
+    spit(O,run,(long)len);
+    OK(if_best_load(&b,N,O) && b.ticks==ticks && b.len==len && !memcmp(b.data,run,len));
+    OK(slurp(O,file,sizeof file)==(long)len && !memcmp(file,run,len));
+    remove(O); OK(if_best_load(&b,N,O) && b.ticks==ticks);          /* now from best.orp alone */
+    n=slurp(N,file,sizeof file); OK(n>40 && slurp(T,again,sizeof again)<0);
+    /* a faster run replaces it on disk, a cut or lost one is refused */
+    { uint32_t l2=clear_run(bad,sizeof bad,30); OK(if_best_set(&a,bad,l2) && a.ticks<ticks && if_best_save(&a,N)); }
+    OK(if_best_load(&b,N,O) && b.ticks==a.ticks);
+    OK(!if_best_set(&b,run,len-16) && b.ticks==a.ticks);
+    /* damaged or cut short: no ghost, never a broken one */
+    for(i=0;i<(uint32_t)n;i+=7){ memcpy(again,file,(size_t)n); again[i]^=0x10; spit(N,again,n); OK(!if_best_load(&b,N,O) && !b.ticks); }
+    spit(N,file,n/2); OK(!if_best_load(&b,N,O));
+    /* power cut between Windows' remove and rename: the .tmp is whole and is used */
+    remove(N); spit(T,file,n); OK(if_best_load(&b,N,O) && b.ticks==ticks); remove(T);
+    /* an old best.owg that no longer clears the room is left out, and nothing is written */
+    memcpy(bad,run,len); bad[len-16+3]^=0x40; bad[len-16+4]^=0x20; spit(O,bad,(long)len);     /* last shot goes wide */
+    OK(!if_best_load(&b,N,O) && !b.ticks && slurp(N,again,sizeof again)<0);
+    spit(O,(const uint8_t*)"\0\0\0\0\0\0\0\0",8); OK(!if_best_load(&b,N,O));
+    remove(N); remove(O);
+    printf("best run: %u ticks, best.orp %ld bytes, old best.owg carried over %s\n",ticks,n,fails?"FAILED":"ok");
+    return fails;
+}
 int main(void){
     static uint8_t buf[65536]; ow_game a,b; ow_ghost gh; ow_ghost_reader rd; ow_input in; uint32_t t,fails=0;
     int saw_wall=0,saw_slide=0,saw_air=0; fx32 maxsp=0;
@@ -74,5 +127,7 @@ int main(void){
     printf("floor sanity: y=%.3f on_ground=%d\n",a.p.pos.y/4096.0,a.p.on_ground); if(a.p.pos.y!=0) fails++;
     /* 4. wall-run: a plain jump at the west wall has to give the full two seconds */
     fails+=test_wallrun();
+    /* 5. the best run on disk */
+    fails+=test_best();
     printf(fails?"FAILED (%u)\n":"ALL PASS\n",fails); return fails!=0;
 }

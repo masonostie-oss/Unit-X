@@ -1,9 +1,9 @@
 # Ironfall (Unit-X).  make test | make windows | make -f Makefile.ds
 # ow-core/ is a pinned copy of the shared Ostie Works core (see ow-core/PINNED and tools/sync-ow-core.sh).
-OW     := ow-core/ow_fx.c ow-core/ow_fxmath.c ow-core/ow_crc.c
+OW     := ow-core/ow_fx.c ow-core/ow_fxmath.c ow-core/ow_crc.c ow-core/ow_replay.c
 OWH    := $(wildcard ow-core/*.h)
-CORE   := core/ow_game.c $(OW)
-COREH  := core/ow_game.h core/if_math.h $(OWH)
+CORE   := core/ow_game.c core/if_best.c $(OW)
+COREH  := core/ow_game.h core/if_best.h core/if_math.h $(OWH)
 CFLAGS := -std=c99 -Wall -Wextra -O2 -Iow-core -Icore
 WINCC  ?= x86_64-w64-mingw32-gcc
 
@@ -15,7 +15,7 @@ test: build/test_core float-guard
 
 build/test_core: $(CORE) $(COREH) tests/test_core.c
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(CORE) tests/test_core.c -o $@
+	$(CC) $(CFLAGS) $(CORE) tests/test_core.c -o $@ -lm
 
 # the simulation must never use floating point at run time
 float-guard:

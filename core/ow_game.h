@@ -46,9 +46,12 @@ uint32_t ow_state_crc(const ow_game *g);
 typedef struct { uint8_t *buf; uint32_t len, cap; uint32_t ticks; ow_input last; uint8_t run; } ow_ghost;
 void   ow_ghost_begin(ow_ghost *gh, uint8_t *buf, uint32_t cap);
 int    ow_ghost_push(ow_ghost *gh, const ow_input *in);   /* 0 ok, -1 full */
-void   ow_ghost_end(ow_ghost *gh);
+int    ow_ghost_end(ow_ghost *gh);                        /* 0 ok, -1 full: the last run of inputs was lost */
 /* playback: returns 1 and fills *in while ticks remain */
 typedef struct { const uint8_t *buf; uint32_t len, pos; uint8_t left; ow_input cur; } ow_ghost_reader;
 void   ow_ghost_read_begin(ow_ghost_reader *r, const uint8_t *buf, uint32_t len);
 int    ow_ghost_read(ow_ghost_reader *r, ow_input *out);
+/* replays a Gauntlet ghost under this build's rules: its finish time in ticks, or 0 if it doesn't clear the room.
+   crc (may be NULL) gets the state CRC where it stopped */
+uint32_t ow_ghost_time(const uint8_t *buf, uint32_t len, uint32_t *crc);
 #endif

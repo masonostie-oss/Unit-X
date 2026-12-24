@@ -253,14 +253,21 @@ int ow_ghost_push(ow_ghost *gh, const ow_input *in){
     if(gh_flush(gh)) return -1;
     gh->last=*in; gh->run=1; gh->ticks++; return 0;
 }
-void ow_ghost_end(ow_ghost *gh){ gh_flush(gh); }
+int ow_ghost_end(ow_ghost *gh){ return gh_flush(gh); }
 void ow_ghost_read_begin(ow_ghost_reader *r,const uint8_t *buf,uint32_t len){ r->buf=buf; r->len=len; r->pos=0; r->left=0; }
 int ow_ghost_read(ow_ghost_reader *r, ow_input *out){
     if(!r->left){
         if(r->pos+8>r->len) return 0;
-        const uint8_t *b=r->buf+r->pos; r->pos+=8; r->left=b[0];
+        const uint8_t *b=r->buf+r->pos; if(!b[0]) return 0; r->pos+=8; r->left=b[0];
         r->cur.mx=(int8_t)b[1]; r->cur.my=(int8_t)b[2];
         r->cur.dyaw=(int16_t)(b[3]|(b[4]<<8)); r->cur.dpitch=(int16_t)(b[5]|(b[6]<<8)); r->cur.buttons=b[7];
     }
     r->left--; *out=r->cur; return 1;
+}
+uint32_t ow_ghost_time(const uint8_t *buf, uint32_t len, uint32_t *crc){
+    ow_game g; ow_ghost_reader r; ow_input in;
+    ow_init_gauntlet(&g); ow_ghost_read_begin(&r,buf,len);
+    while(!g.done && ow_ghost_read(&r,&in)){ if(in.buttons&OW_B_RESET) return 0; ow_step(&g,&in); }
+    if(crc) *crc=ow_state_crc(&g);
+    return g.done ? g.finish_tick : 0;
 }
