@@ -16,6 +16,9 @@
 #define SLIDE_DRAG FX(3)
 #define WR_MIN     FX(3)
 #define WR_SPEED   FX(9)
+#define WR_ACC     FX(1)                  /* gained per tick up to WR_SPEED */
+#define WR_RISE    FX(3)                  /* climb and sink limits on the wall, held every tick. A jump that */
+#define WR_SINK    FX(0.6)                /* catches the wall by its top (1.2 m) stays up for all of WR_TICKS */
 #define WR_TICKS   60
 #define HALF_W     FX(0.4)
 #define H_STAND    FX(1.8)
@@ -163,15 +166,14 @@ void ow_step(ow_game *g, const ow_input *in){
         on_wall=probe_wall(g,h,&nx,&nz);
 
     if(on_wall){
-        if(p->wall_nx!=nx||p->wall_nz!=nz||p->wallrun_ticks==0){ p->double_used=0; if(p->vel.y<-FX(1.5)) p->vel.y=-FX(1.5); }
+        if(p->wall_nx!=nx||p->wall_nz!=nz||p->wallrun_ticks==0) p->double_used=0;
         p->wall_nx=nx; p->wall_nz=nz; p->wallrun_ticks++;
         /* tangent along wall, aligned with view */
         fx32 tx=-nz*FX_ONE, tz=nx*FX_ONE;
         if(fx_mul(tx,sy)+fx_mul(tz,cy)<0){ tx=-tx; tz=-tz; }
-        fx32 sp=hs<WR_SPEED?hs+FX(1):hs; if(sp>WR_SPEED&&hs<=WR_SPEED) sp=WR_SPEED;
+        fx32 sp=fx_max(hs, fx_min(hs+WR_ACC,WR_SPEED));                        /* speed up to 9, never slow down */
         p->vel.x=fx_mul(tx,sp)-nx*FX_ONE; p->vel.z=fx_mul(tz,sp)-nz*FX_ONE;   /* hug the wall */
-        p->vel.y-=STEP(GRAV)/7;                                                /* ~15% gravity */
-        if(p->vel.y>FX(3)) p->vel.y=FX(3);
+        p->vel.y=fx_clamp(p->vel.y-STEP(GRAV)/7, -WR_SINK, WR_RISE);           /* ~15% gravity, slow sink */
         if(jump_edge){                                                         /* wall kick */
             p->vel.x=fx_mul(tx,sp)+nx*5*FX_ONE; p->vel.z=fx_mul(tz,sp)+nz*5*FX_ONE; p->vel.y=JUMP_V;
             p->wall_nx=p->wall_nz=0; p->wallrun_ticks=WR_TICKS; /* no instant re-latch */
