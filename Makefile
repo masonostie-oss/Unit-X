@@ -9,13 +9,19 @@ WINCC  ?= x86_64-w64-mingw32-gcc
 
 all: test windows
 
-test: build/test_core float-guard
+test: build/test_core build/test_view float-guard
 	$(MAKE) -C ow-core
 	./build/test_core
+	./build/test_view
 
 build/test_core: $(CORE) $(COREH) tests/test_core.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(CORE) tests/test_core.c -o $@ -lm
+
+# the DSi camera against the sim: up, right and the shot go where the screen shows them
+build/test_view: $(CORE) $(COREH) nds/nds_view.h tests/test_view.c
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(CORE) tests/test_view.c -o $@ -lm
 
 # the simulation must never use floating point at run time
 float-guard:

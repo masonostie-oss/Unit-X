@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "plat/ow_nds.h"
 #include "ow_game.h"
+#include "nds_view.h"
 static ow_game g;
 #define S(v) ((v16)((v)>>3))
 static void quad(ow_v3 a,ow_v3 b,int ax,uint8_t flag){
@@ -29,9 +30,7 @@ int main(void){
         static uint8_t half; if(!(half++&1)) ow_step(&g,&in);
         glMatrixMode(GL_PROJECTION); glLoadIdentity(); gluPerspective(80,256.0/192.0,0.05,40);
         glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-        glRotateZ(g.p.roll*360/65536.0f);
-        glRotateX(-((int16_t)g.p.pitch)*360/65536.0f); glRotateY(g.p.yaw*360/65536.0f);
-        glTranslatef(-(g.p.pos.x/32768.0f),-((g.p.pos.y+(g.p.crouch?3686:6554))/32768.0f),-(g.p.pos.z/32768.0f));
+        nds_view(&g.p);
         glPolyFmt(POLY_ALPHA(31)|POLY_CULL_NONE|POLY_ID(1));
         for(int i=0;i<g.n_solids;i++) quad(g.solids[i].min,g.solids[i].max,0,g.solids[i].flags);
         glColor3b(0,230,255);

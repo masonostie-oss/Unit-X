@@ -1,7 +1,7 @@
 /* win_main.c - Ironfall Windows front end (make windows). The window, input and timing come from
    ow-core's Windows layer (ow-core/plat/ow_win.c), shared with Voxel X; this file maps keys and draws
    with OpenGL 1.1. Fixed 30 Hz sim. Wireframe debug view, like the old SDL2 one.
-   WASD move, mouse look, Space jump, Ctrl/Shift crouch+slide, left mouse fire, R reset, Esc quit.
+   WASD or arrow keys move, mouse look, Space jump, Ctrl/Shift crouch+slide, left mouse fire, R reset, Esc quit.
    Finishing a run saves the best ghost to best.orp next to the exe; it replays as an orange ring.
    A best.owg from an older build is read once, if it still clears the room.
    Floats here are for drawing only; the simulation in core/ stays integer. */
@@ -98,7 +98,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         ow_tick_add(&clock, (ms > 1000 ? 1000 : ms) * OW_TICK_HZ);
         while (ow_tick_due(&clock)) {
             ow_input in; memset(&in, 0, sizeof in);
-            in.mx = (int8_t)((down('D') - down('A')) * 100); in.my = (int8_t)((down('W') - down('S')) * 100);
+            in.mx = (int8_t)(((down('D') || down(VK_RIGHT)) - (down('A') || down(VK_LEFT))) * 100);
+            in.my = (int8_t)(((down('W') || down(VK_UP)) - (down('S') || down(VK_DOWN))) * 100);
             in.dyaw = (int16_t)(mdx * 20); in.dpitch = (int16_t)(-mdy * 20); mdx = mdy = 0;
             in.buttons = (down(VK_SPACE) ? OW_B_JUMP : 0) | ((down(VK_CONTROL) || down(VK_SHIFT)) ? OW_B_CROUCH : 0) |
                          (down(VK_LBUTTON) ? OW_B_FIRE : 0) | (down('R') ? OW_B_RESET : 0);

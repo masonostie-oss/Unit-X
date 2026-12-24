@@ -17,7 +17,7 @@ OBJ      := $(patsubst %.c,build/ds/%.o,$(SRC))
 
 all: build/Ironfall.nds
 
-build/ds/%.o: %.c core/ow_game.h core/if_math.h $(wildcard ow-core/*.h) $(wildcard ow-core/plat/*.h)
+build/ds/%.o: %.c nds/nds_view.h core/ow_game.h core/if_math.h $(wildcard ow-core/*.h) $(wildcard ow-core/plat/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

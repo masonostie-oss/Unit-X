@@ -17,7 +17,7 @@ Ironfall is a Titanfall-style movement shooter designed to run from one portable
 - `core/if_best.h/.c`: the best run on disk, `best.orp` (an ow-core replay file: 16-byte header, one 7-byte input frame per tick, end digest, CRC-32).
 - `tests/test_core.c`: headless tests (`make test`), including the check number `b8176368`.
 - `pc/win_main.c`: Windows front end (`make windows`, MinGW), wireframe debug view.
-- `nds/nds_main.c` + `Makefile.ds`: DS/DSi front end (BlocksDS).
+- `nds/nds_main.c` + `Makefile.ds`: DS/DSi front end (BlocksDS); its camera is in `nds/nds_view.h`, which `tests/test_view.c` checks against the simulation.
 - `.github/workflows/build.yml`: calls Studio-X's shared `ow-game.yml`: tests, check number, Windows and DSi builds on every push.
 - `docs/`: this file and the original design.
 
@@ -33,17 +33,18 @@ Sim runs at a fixed 30 Hz tick; position = foot point; units are metres in fx32 
 - Moved onto ow-core on Dec 16, 2026: ow-core's multiply rounds toward zero, so the check number changed once, to `c98e505e`.
 - Moved to ow-core 0.3.0 on Dec 24, 2026: the check number did not change. Now shared instead of Ironfall's own: `ow_fxmath` (min, max, clamp, integer square root), `OwTick` (the PC's fixed step), the float guard, the sync script and the GitHub build.
 - Wall-run fixed on Dec 24, 2026: this changed the simulation, so the check number moved to `b8176368`.
+- DSi camera fixed on Dec 24, 2026: it looked along -z while the simulation faces +z, so up walked you backward and it changed as you turned (Studio-X plays this same front end). PC: the arrow keys move you as WASD does.
 - PC and DS front ends build on GitHub on every push (see section 5 for what is still untested).
 
 ## 5. NOT verified / known problems (fix first)
-1. Both front ends now build on GitHub (Windows with MinGW, DSi with BlocksDS), but neither has been played on a real PC or DSi yet.
+1. Both front ends now build on GitHub (Windows with MinGW, DSi with BlocksDS), but play tests on a real PC and DSi are Mason's, with his first one on Dec 24 finding the DSi camera and arrow keys (both fixed).
 2. Cross-platform determinism is untested. The test only proves the same binary replays itself. Next: run the same ghost on PC and DSi and compare final CRCs (`best.orp` now stores the PC's as its end digest). ow-core's rounding and `floor_shift` remove the signed-shift risk, but the PC-to-DSi match still needs a real run.
 3. Ghost size target (~5 KB) is unproven. The test used dense random input (24 KB for 3000 ticks). `best.orp` takes 7 bytes a tick, so 5 KB is about 24 seconds. Real runs need measuring; if too large, quantize look input, delta-encode yaw, or store inputs only on change. No best-ghost sync yet, and the DSi build doesn't save or show ghosts.
 4. Shots past about 25 m can miss even when aimed dead centre: about 15% miss at 30 m, 45% at 40 m, 70% at 60 m; none up to 20 m. In `fire_carbine` the distance from the target's centre is worked out as the small difference of two large squares, which rounding swamps. Fixing it changes the check number. (The old item 4, the wall-run drop, is fixed: the sink limit was only applied on first touching the wall, so gravity kept building up. The "33 ticks, y=0.8" was the old test stopping its count at 40 ticks.)
 5. Tuning is pure guesswork (speeds, gravity, slide thresholds, wall-run feel). Needs hands-on playtesting; none has happened.
 6. No ceiling check when un-crouching; no mantling/ledge grab (in the design); no step-up; collision is simple axis-separated AABB (no slopes, no BSP).
-7. Wall-run requires holding forward and a chevron-flagged solid; wall-run lanes are whole walls, not panels. After a wall-kick or a full run, no wall can be caught again until landing, so wall-to-wall chains (in the design) don't work yet. Running almost straight at a wall (within about 10 degrees) catches only some of the time.
-8. The DS renderer draws untextured flat boxes with no culling, no lighting, no bottom-screen HUD, and still has one float GL call that should become fixed point for speed. Touch-look sensitivity is a guess.
+7. Wall-run requires holding forward and a chevron-flagged solid; wall-run lanes are whole walls, not panels. After a wall-kick or a full run, no wall can be caught again until landing, so wall-to-wall chains (in the design) don't work yet. Running almost straight at a wall (within about 10 degrees) catches only some of the time. The camera's tilt follows which way you look along the wall instead of which side the wall is on, so it can lean the wrong way, and PC and DSi lean opposite ways.
+8. The DS renderer draws untextured flat boxes with no culling, no lighting, no bottom-screen HUD, and still has one float GL call that should become fixed point for speed. Touch-look sensitivity is a guess, and half of each stylus drag is lost: it is read 60 times a second but only every other reading reaches the 30 Hz sim. Targets come out grey, not cyan, because `quad` sets its own colour.
 9. PC renderer is a wireframe debug view with a basic HUD, not the intended look.
 10. Targets are spheres with no weakpoints/headshots; there is no damage model, health, or enemies at all yet.
 
@@ -64,7 +65,7 @@ Final: release the .exe and .nds (GitHub already builds both) only when you say 
 
 ## 8. How to use what exists
 - Run core tests: `make test` (needs gcc).
-- PC: `make windows` builds `build/Ironfall.exe` (or download it from the latest GitHub run). Controls: WASD, mouse, Space jump, Ctrl/Shift crouch+slide, LMB fire, R reset, Esc quit. Finishing the room saves the best ghost to `best.orp`, replayed as an orange ring.
+- PC: `make windows` builds `build/Ironfall.exe` (or download it from the latest GitHub run). Controls: WASD or arrow keys, mouse, Space jump, Ctrl/Shift crouch+slide, LMB fire, R reset, Esc quit. Finishing the room saves the best ghost to `best.orp`, replayed as an orange ring.
 - DS: `make -f Makefile.ds` with BlocksDS builds `build/Ironfall.nds` (or download it from the latest GitHub run). Controls: D-pad move, R jump, B crouch/slide, L fire, X reset, touch-drag to look.
 
 ## 9. ow-core 0.3.0 pieces Ironfall doesn't use yet
